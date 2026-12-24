@@ -1,0 +1,145 @@
+# タグpushまたは手動実行で各プラットフォームをビルドし、Releaseへアセットを添付する。
+# 公開リポジトリでは標準ランナーが無料。Actions内のGITHUB_TOKENで添付するため、
+# ローカルからuploads.github.comへ直接アップロードできない問題は起きない。
+#
+# Android APKの署名について:
+#   本人の署名鍵はリポジトリに含めていない。CIでは実行ごとに一時鍵を生成して署名する。
+#   そのためCI製APKは、チャット等で渡す本人署名APKへの上書きインストールができない
+#   （署名が違うため。入れる場合は一度アンインストールが必要で、端末内データは消える）。
+#   本人の実機用APKは従来どおり本人署名のものを別途渡す。
+name: Release assets
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "アセットを添付するReleaseのタグ"
+        required: true
+        default: "v0.2.0"
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve version
+        id: v
+        run: |
+          TAG="${{ inputs.tag || github.ref_name }}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install Android SDK packages
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+      - name: Generate ephemeral CI signing key
+        env:
+          NOVELLM_KEYSTORE_PASSWORD: ci-ephemeral-password
+        run: |
+          mkdir -p signing
+          keytool -genkeypair -keystore signing/novellm.keystore -alias novellm \
+            -keyalg RSA -keysize 2048 -validity 365 \
+            -storepass "$NOVELLM_KEYSTORE_PASSWORD" -keypass "$NOVELLM_KEYSTORE_PASSWORD" \
+            -dname "CN=Novellm CI, O=MCT, C=JP"
+          TMP="$(mktemp -d)"
+          keytool -exportcert -keystore signing/novellm.keystore -alias novellm \
+            -storepass "$NOVELLM_KEYSTORE_PASSWORD" -file "$TMP/cert.der" >/dev/null 2>&1
+          sha256sum "$TMP/cert.der" | awk '{print $1}' > signing/expected-signer-sha256.txt
+      - name: Build APK
+        env:
+          NOVELLM_KEYSTORE_PASSWORD: ci-ephemeral-password
+        run: tools/build.sh "${{ steps.v.outputs.version }}"
+      - name: Rename as CI-signed APK
+        run: mv "dist/novellm-v${{ steps.v.outputs.version }}.apk" "dist/novellm-v${{ steps.v.outputs.version }}-android-ci-signed.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: dist/novellm-v${{ steps.v.outputs.version }}-android-ci-signed.apk
+  desktop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve version
+        id: v
+        run: |
+          TAG="${{ inputs.tag || github.ref_name }}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Build Windows / Linux zips
+        run: tools/build-desktop.sh "${{ steps.v.outputs.version }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-zips
+          path: |
+            desktop/novellm-v${{ steps.v.outputs.version }}-windows-x64.zip
+            desktop/novellm-v${{ steps.v.outputs.version }}-linux-x64.zip
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve version
+        id: v
+        run: |
+          TAG="${{ inputs.tag || github.ref_name }}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+      - name: Sync shared UI from Android assets
+        run: |
+          cp app/src/main/assets/www/index.html ios/Novellm/index.html
+          cp app/src/main/assets/www/novellm-logo.png ios/Novellm/novellm-logo.png
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        working-directory: ios
+        run: xcodegen generate
+      - name: Build (unsigned)
+        working-directory: ios
+        run: |
+          xcodebuild -project Novellm.xcodeproj -scheme Novellm \
+            -configuration Release -sdk iphoneos \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - name: Package IPA
+        working-directory: ios
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/Novellm.app Payload/
+          zip -qr "novellm-v${{ steps.v.outputs.version }}-ios-unsigned.ipa" Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-ipa
+          path: ios/novellm-v${{ steps.v.outputs.version }}-ios-unsigned.ipa
+  release:
+    needs: [android, desktop, ios]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve tag
+        id: v
+        run: echo "tag=${{ inputs.tag || github.ref_name }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+      - name: Attach assets to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.v.outputs.tag }}"
+          ls -lh assets/
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --title "$TAG" --notes "Release $TAG"
+          fi
+          gh release upload "$TAG" assets/* --repo "$GITHUB_REPOSITORY" --clobber
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq '.assets[] | "\(.name) \(.size)"'
