@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Novellm</title>
+<style>
+:root{
+  --bg:#ffffff; --ink:#22252a; --sub:#5a5e66; --line:#d8d5cc;
+  --shu:#b33a2b; --brass:#8c6d3f; --panel:#f7f7f4; --accent:#6b4fa1;
+  --motion:220ms cubic-bezier(.22,1,.36,1);
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);
+  font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;font-size:15px}
+button{font:inherit;background:#fff;color:var(--ink);border:1px solid var(--ink);
+  border-radius:0;padding:8px 14px;cursor:pointer;transition:transform var(--motion),background var(--motion)}
+button:active{transform:scale(.97)}
+button.primary{background:var(--shu);border-color:var(--shu);color:#fff}
+button.ghost{border-color:var(--line);color:var(--sub)}
+button:disabled{opacity:.45}
+input,textarea,select{font:inherit;width:100%;border:1px solid var(--line);border-radius:0;
+  padding:10px;background:#fff;color:var(--ink)}
+textarea{line-height:1.9;resize:vertical}
+header{position:sticky;top:0;background:#fff;border-bottom:1px solid var(--ink);
+  padding:10px 14px;display:flex;align-items:center;gap:10px;z-index:10}
+header img.logo{height:26px;display:block}
+header .spacer{flex:1}
+header .title{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+main{padding:14px;max-width:820px;margin:0 auto}
+.screen{display:none;animation:enter var(--motion)}
+.screen.active{display:block}
+@keyframes enter{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.screen{animation:none}button{transition:none}}
+.card{border:1px solid var(--ink);outline:1px solid var(--brass);outline-offset:-4px;
+  padding:14px 16px;margin-bottom:12px;background:#fff;cursor:pointer;position:relative}
+.card::before,.card::after{content:"";position:absolute;width:7px;height:7px;background:var(--shu);
+  transform:rotate(45deg)}
+.card::before{top:-4px;left:-4px}.card::after{bottom:-4px;right:-4px}
+.card h3{margin:0 0 4px;font-size:16px}
+.card .meta{color:var(--sub);font-size:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row>*{flex:0 0 auto}
+.grow{flex:1 1 auto}
+label{display:block;font-size:12px;color:var(--sub);margin:14px 0 4px}
+.note{color:var(--sub);font-size:12px;line-height:1.7}
+#editor{width:100%;min-height:52vh;border:none;outline:none;font-size:16px;color:var(--ink);background:#fff;
+  font-family:"Hiragino Mincho ProN","Noto Serif JP",serif;padding:6px 2px}
+.ep-head{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+.ep-head input{border:none;border-bottom:1px solid var(--line);font-weight:700;font-size:16px;padding:6px 2px}
+.count{color:var(--sub);font-size:12px;white-space:nowrap}
+.chat-log{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
+.msg{padding:10px 12px;line-height:1.85;white-space:pre-wrap;word-break:break-word;max-width:100%}
+.msg.user{align-self:flex-end;background:var(--panel);border:1px solid var(--line);max-width:88%}
+.msg.ai{align-self:stretch;border-left:3px solid var(--shu);background:#fff}
+.msg .who{font-size:11px;color:var(--sub);margin-bottom:2px}
+.preset-row{display:flex;gap:8px;overflow-x:auto;padding-bottom:8px}
+.preset-row button{white-space:nowrap;border-color:var(--brass);color:var(--brass)}
+.sheet{position:fixed;inset:auto 0 0 0;background:#fff;border-top:1px solid var(--ink);
+  padding:16px;z-index:20;display:none;animation:enter var(--motion)}
+.sheet.active{display:block}
+.sheet h3{margin:0 0 10px}
+.sheet .row{margin-bottom:8px}
+.status{font-size:12px;margin-top:8px;white-space:pre-wrap;word-break:break-word}
+.status.ok{color:#1d6b3c}.status.err{color:var(--shu)}
+.model-list{max-height:38vh;overflow-y:auto;border:1px solid var(--line);margin-top:6px;display:none}
+.model-list div{padding:9px 10px;border-bottom:1px solid var(--panel);cursor:pointer;font-size:13px}
+.model-list div.sel{background:var(--panel);border-left:3px solid var(--shu)}
+.empty{color:var(--sub);text-align:center;padding:40px 0;line-height:2}
+hr.sep{border:none;border-top:1px solid var(--line);margin:22px 0;position:relative}
+.danger{color:var(--shu);border-color:var(--shu)}
+</style>
+</head>
+<body>
+<header>
+  <button id="backBtn" class="ghost" style="display:none">←</button>
+  <img class="logo" src="novellm-logo.png" alt="Novellm" id="logoImg">
+  <span class="title" id="headerTitle" style="display:none"></span>
+  <span class="spacer"></span>
+  <button id="settingsBtn" class="ghost">AI設定</button>
+</header>
+<main>
+  <!-- 作品一覧 -->
+  <section id="screen-works" class="screen active">
+    <div class="row" style="margin-bottom:14px">
+      <strong class="grow">作品</strong>
+      <button id="newWorkBtn" class="primary">＋ 新しい作品</button>
+    </div>
+    <div id="worksList"></div>
+    <p class="note">原稿とAPIキーはこの端末の中だけに保存されます。Novellmのサーバーには送られません。書いた原稿は書き出して、カクヨムやなろうへ投稿してください。</p>
+  </section>
+
+  <!-- 話一覧 -->
+  <section id="screen-episodes" class="screen">
+    <div class="row" style="margin-bottom:14px">
+      <strong class="grow" id="workTitleLabel"></strong>
+      <button id="memoBtn" class="ghost">設定メモ</button>
+      <button id="exportBtn" class="ghost">書き出し</button>
+      <button id="newEpBtn" class="primary">＋ 話</button>
+    </div>
+    <div id="episodesList"></div>
+    <hr class="sep">
+    <div class="row">
+      <button id="renameWorkBtn" class="ghost">作品名を変更</button>
+      <button id="deleteWorkBtn" class="danger">作品を削除</button>
+    </div>
+  </section>
+
+  <!-- 設定メモ -->
+  <section id="screen-memo" class="screen">
+    <strong>設定メモ</strong>
+    <p class="note">人物・用語・年表など。AIチャットと矛盾チェックで文脈として渡されます。</p>
+    <textarea id="memoText" rows="16" placeholder="主人公は泳げない。舞台は…"></textarea>
+    <div class="row" style="margin-top:10px"><button id="memoSaveBtn" class="primary">保存</button></div>
+  </section>
+
+  <!-- エディタ -->
+  <section id="screen-editor" class="screen">
+    <div class="ep-head">
+      <input id="epTitle" class="grow" placeholder="話のタイトル">
+      <span class="count" id="charCount">0字</span>
+    </div>
+    <textarea id="editor" placeholder="ここに本文を書く。ルビは |基底《ルビ》、圏点は 《《ことば》》 と書けます。"></textarea>
+    <div class="row" style="margin-top:8px">
+      <span class="note grow" id="saveState">自動保存</span>
+      <button id="deleteEpBtn" class="danger">この話を削除</button>
+      <button id="chatBtn" class="primary">AIに相談</button>
+    </div>
+  </section>
+
+  <!-- AIチャット -->
+  <section id="screen-chat" class="screen">
+    <div class="preset-row">
+      <button data-preset="proof">校正して</button>
+      <button data-preset="consistency">設定の矛盾をチェック</button>
+      <button data-preset="dialogue">キャラ同士の会話を試す</button>
+      <button data-preset="continue">続きの案を出す</button>
+    </div>
+    <div class="chat-log" id="chatLog"></div>
+    <textarea id="chatInput" rows="3" placeholder="AIへの指示。現在の話の本文と設定メモが一緒に渡されます。"></textarea>
+    <div class="row" style="margin-top:8px">
+      <button id="chatResetBtn" class="ghost">会話をリセット</button>
+      <span class="grow"></span>
+      <button id="chatSendBtn" class="primary">送信</button>
+    </div>
+    <p class="status" id="chatStatus"></p>
+  </section>
+
+  <!-- AI設定 -->
+  <section id="screen-settings" class="screen">
+    <strong>AI設定（BYOK）</strong>
+    <p class="note">自分のAPIキーを登録します。キーはこの端末の中だけに保存され、選んだプロバイダーへ直接送られます。</p>
+    <label>プロバイダー</label>
+    <select id="presetSelect"></select>
+    <p class="note" id="presetDesc"></p>
+    <div id="ocPanel" style="display:none;border:1px solid var(--brass);padding:12px;margin-top:12px">
+      <strong>OpenCode無料モデル</strong>
+      <p class="note">キーもアカウントも不要です。初回だけOpenCode本体とAlpine環境（合計約80MB）をダウンロードして端末内で動かします。Wi-Fiでの実行を推奨します。</p>
+      <p class="note">注意: 無料モデルは期間限定で顔ぶれが変わります。一部モデルは、送信した本文や設定メモがモデル改善に使われる場合があります。未公開原稿を送る前に、この点を確認してください。</p>
+      <div class="row">
+        <button id="ocSetupBtn" class="primary">セットアップする</button>
+        <span class="note" id="ocState">状態を確認中…</span>
+      </div>
+      <div id="ocProgressWrap" style="display:none;margin-top:10px">
+        <div style="border:1px solid var(--line);height:14px"><div id="ocProgressBar" style="height:100%;width:0;background:var(--accent);transition:width var(--motion)"></div></div>
+        <p class="note" id="ocProgressText"></p>
+      </div>
+    </div>
+    <div id="byokFields">
+    <label>base URL</label>
+    <input id="baseUrl" autocomplete="off" autocapitalize="off">
+    <label>APIキー</label>
+    <input id="apiKey" type="password" autocomplete="off" placeholder="sk-…">
+    </div>
+    <label>モデル</label>
+    <div class="row">
+      <input id="model" class="grow" autocomplete="off" autocapitalize="off">
+      <button id="listModelsBtn" class="ghost">モデル一覧を取得</button>
+    </div>
+    <div class="model-list" id="modelList"></div>
+    <div class="row" style="margin-top:16px">
+      <button id="testBtn" class="ghost">接続テスト</button>
+      <span class="grow"></span>
+      <button id="saveSettingsBtn" class="primary">保存</button>
+    </div>
+    <p class="status" id="settingsStatus"></p>
+  </section>
+</main>
+
+<!-- 書き出しシート -->
+<section class="sheet" id="exportSheet">
+  <h3>書き出し</h3>
+  <label>形式</label>
+  <select id="exportFormat">
+    <option value="kakuyomu">カクヨム記法</option>
+    <option value="narou">なろう記法</option>
+    <option value="markdown">Markdown</option>
+    <option value="plain">平文</option>
+  </select>
+  <label>範囲</label>
+  <select id="exportScope">
+    <option value="episode">開いている話</option>
+    <option value="work">作品の全話</option>
+  </select>
+  <div class="row" style="margin-top:14px">
+    <button id="exportShareBtn" class="primary grow">共有・コピー先へ送る</button>
+    <button id="exportSaveBtn" class="grow">ファイルに保存</button>
+    <button id="exportCloseBtn" class="ghost">閉じる</button>
+  </div>
+  <p class="status" id="exportStatus"></p>
+</section>
+<script>
+"use strict";
+/* Novellm アプリ版 MVP
+   ローカルファースト: 原稿・設定メモ・チャット履歴・APIキーは localStorage（端末内）に保存。
+   AI呼び出しはネイティブブリッジ経由で端末からプロバイダーへ直接送る。 */
+const $ = (id) => document.getElementById(id);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+const PRESETS = [
+  {id:"opencode-free",label:"OpenCode無料モデル（キー不要）",baseUrl:"http://127.0.0.1:4097",protocol:"opencode_local",models:["big-pickle"],description:"端末内でOpenCode本体を動かして無料モデルを使う。キー・アカウント不要。無料モデルは期間限定で、一部は送信データがモデル改善に使われる場合がある"},
+  {id:"opencode-go",label:"OpenCode Go",baseUrl:"https://opencode.ai/zen/go/v1",protocol:"openai_chat",models:["deepseek-v4.1-flash","kimi-k3","glm-5.3","mimo-v2.5-pro"],description:"OpenCode GoサブスクリプションのAPIキーで利用"},
+  {id:"openai",label:"OpenAI",baseUrl:"https://api.openai.com/v1",protocol:"openai_chat",models:["gpt-4o-mini"],description:"OpenAI直接契約"},
+  {id:"anthropic",label:"Anthropic",baseUrl:"https://api.anthropic.com/v1",protocol:"anthropic_messages",models:["claude-haiku-5-5","claude-sonnet-5-5"],description:"Anthropic直接契約。Messages APIを使用"},
+  {id:"google-gemini",label:"Google Gemini",baseUrl:"https://generativelanguage.googleapis.com/v1beta/openai",protocol:"openai_chat",models:["gemini-3.8-flash"],description:"Google AI StudioのAPIキーで利用"},
+  {id:"mistral",label:"Mistral",baseUrl:"https://api.mistral.ai/v1",protocol:"openai_chat",models:["mistral-large-latest","mistral-medium-latest","mistral-small-latest"],description:"Mistral直接契約。無料モードはAPI利用枠がない場合がある"},
+  {id:"xai",label:"xAI (Grok)",baseUrl:"https://api.x.ai/v1",protocol:"openai_chat",models:["grok-4.7","grok-4"],description:"xAI直接契約"},
+  {id:"deepseek",label:"DeepSeek",baseUrl:"https://api.deepseek.com/v1",protocol:"openai_chat",models:["deepseek-v4-flash","deepseek-v4-pro"],description:"DeepSeek直接契約"},
+  {id:"openrouter",label:"OpenRouter",baseUrl:"https://openrouter.ai/api/v1",protocol:"openai_chat",models:[],description:"多数のモデルを1キーで経由。モデルは「組織名/モデル名」形式"},
+  {id:"lmstudio",label:"LM Studio（ローカル）",baseUrl:"http://127.0.0.1:1234/v1",protocol:"openai_chat",models:[],description:"PC内のLM Studioサーバ。スマホからはPCのLAN IPに書き換える"},
+  {id:"ollama",label:"Ollama（ローカル）",baseUrl:"http://127.0.0.1:11434/v1",protocol:"openai_chat",models:[],description:"PC内のOllamaサーバ。スマホからはPCのLAN IPに書き換える"},
+  {id:"custom",label:"カスタム",baseUrl:"",protocol:"openai_chat",models:[],description:"OpenAI互換のbase URLを手入力（Inferaft等）"},
+];
+
+/* ---- 保存 ---- */
+const store = {
+  load(key, fallback){ try{ const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; }catch(e){ return fallback; } },
+  save(key, value){ localStorage.setItem(key, JSON.stringify(value)); },
+};
+let works = store.load("novellm.works", []);       // [{id,title,memo,episodes:[{id,title,body,updatedAt}],updatedAt}]
+let settings = store.load("novellm.settings", {presetId:"mistral",baseUrl:"https://api.mistral.ai/v1",apiKey:"",model:"mistral-small-latest",protocol:"openai_chat"});
+let chats = store.load("novellm.chats", {});        // workId -> [{role,content}]
+const saveWorks = () => store.save("novellm.works", works);
+const saveChats = () => store.save("novellm.chats", chats);
+
+/* ---- 画面遷移 ---- */
+let screenStack = ["works"];
+let currentWorkId = null, currentEpId = null;
+function show(name, push=true){
+  document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+  $("screen-"+name).classList.add("active");
+  if (push && screenStack[screenStack.length-1] !== name) screenStack.push(name);
+  $("backBtn").style.display = screenStack.length > 1 ? "" : "none";
+  const titles = {works:"",episodes:"話一覧",memo:"設定メモ",editor:"執筆",chat:"AIチャット",settings:"AI設定"};
+  $("logoImg").style.display = name === "works" ? "" : "none";
+  $("headerTitle").style.display = name === "works" ? "none" : "";
+  $("headerTitle").textContent = titles[name] || "";
+  window.scrollTo(0,0);
+}
+window.__novellmBack = function(){
+  if ($("exportSheet").classList.contains("active")){ $("exportSheet").classList.remove("active"); return true; }
+  if (screenStack.length <= 1) return false;
+  screenStack.pop();
+  show(screenStack[screenStack.length-1], false);
+  return true;
+};
+$("backBtn").onclick = () => window.__novellmBack();
+$("settingsBtn").onclick = () => { fillSettings(); show("settings"); };
+
+const work = () => works.find(w => w.id === currentWorkId);
+const episode = () => { const w = work(); return w && w.episodes.find(e => e.id === currentEpId); };
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+/* ---- 作品一覧 ---- */
+function renderWorks(){
+  const list = $("worksList");
+  if (!works.length){
+    list.innerHTML = '<div class="empty">まだ作品がありません。<br>「＋ 新しい作品」から書き始められます。</div>';
+    return;
+  }
+  list.innerHTML = works.map(w => {
+    const chars = w.episodes.reduce((n,e) => n + (e.body||"").length, 0);
+    return `<div class="card" data-work="${w.id}"><h3>${esc(w.title)}</h3>
+      <div class="meta">${w.episodes.length}話 ・ ${chars.toLocaleString()}字</div></div>`;
+  }).join("");
+  list.querySelectorAll("[data-work]").forEach(el => el.onclick = () => {
+    currentWorkId = el.dataset.work; renderEpisodes(); show("episodes");
+  });
+}
+$("newWorkBtn").onclick = () => {
+  const title = prompt("作品名", "無題の作品");
+  if (title === null) return;
+  const w = {id:uid(), title:title.trim()||"無題の作品", memo:"", episodes:[], updatedAt:Date.now()};
+  works.unshift(w); saveWorks(); currentWorkId = w.id;
+  renderWorks(); renderEpisodes(); show("episodes");
+};
+
+/* ---- 話一覧 ---- */
+function renderEpisodes(){
+  const w = work(); if (!w) return;
+  $("workTitleLabel").textContent = w.title;
+  const list = $("episodesList");
+  if (!w.episodes.length){
+    list.innerHTML = '<div class="empty">まだ話がありません。</div>';
+  } else {
+    list.innerHTML = w.episodes.map((e,i) =>
+      `<div class="card" data-ep="${e.id}"><h3>${i+1}. ${esc(e.title||"無題")}</h3>
+       <div class="meta">${(e.body||"").length.toLocaleString()}字</div></div>`).join("");
+    list.querySelectorAll("[data-ep]").forEach(el => el.onclick = () => openEpisode(el.dataset.ep));
+  }
+}
+$("newEpBtn").onclick = () => {
+  const w = work();
+  const ep = {id:uid(), title:`第${w.episodes.length+1}話`, body:"", updatedAt:Date.now()};
+  w.episodes.push(ep); saveWorks(); renderEpisodes(); openEpisode(ep.id);
+};
+$("renameWorkBtn").onclick = () => {
+  const w = work(); const title = prompt("作品名", w.title);
+  if (title === null || !title.trim()) return;
+  w.title = title.trim(); saveWorks(); renderWorks(); renderEpisodes();
+};
+$("deleteWorkBtn").onclick = () => {
+  const w = work();
+  if (!confirm(`「${w.title}」を削除しますか。原稿は端末から消えます。`)) return;
+  works = works.filter(x => x.id !== w.id); delete chats[w.id];
+  saveWorks(); saveChats(); renderWorks(); screenStack = ["works"]; show("works", false);
+};
+$("memoBtn").onclick = () => { $("memoText").value = work().memo || ""; show("memo"); };
+$("memoSaveBtn").onclick = () => { work().memo = $("memoText").value; saveWorks(); window.__novellmBack(); };
+
+/* ---- エディタ ---- */
+let saveTimer = null;
+function openEpisode(id){
+  currentEpId = id;
+  const ep = episode();
+  $("epTitle").value = ep.title || "";
+  $("editor").value = ep.body || "";
+  updateCount(); show("editor");
+}
+function updateCount(){ $("charCount").textContent = $("editor").value.length.toLocaleString() + "字"; }
+function queueSave(){
+  $("saveState").textContent = "保存中…";
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    const ep = episode(); if (!ep) return;
+    ep.title = $("epTitle").value; ep.body = $("editor").value; ep.updatedAt = Date.now();
+    work().updatedAt = Date.now(); saveWorks(); renderWorks();
+    $("saveState").textContent = "自動保存済み";
+  }, 400);
+}
+$("editor").addEventListener("input", () => { updateCount(); queueSave(); });
+$("epTitle").addEventListener("input", queueSave);
+$("deleteEpBtn").onclick = () => {
+  const w = work(), ep = episode();
+  if (!confirm(`「${ep.title}」を削除しますか。`)) return;
+  w.episodes = w.episodes.filter(e => e.id !== ep.id); saveWorks();
+  renderEpisodes(); window.__novellmBack();
+};
+$("chatBtn").onclick = () => { renderChat(); show("chat"); };
+
+/* ---- 書き出し ---- */
+/* 本文は |基底《ルビ》 と 《《圏点》》 を含む平文として保持する */
+function convertNotation(body, format){
+  if (format === "kakuyomu" || format === "narou") return body;
+  if (format === "plain"){
+    return body.replace(/《《(.+?)》》/g, "$1").replace(/\|([^《\n]+)《([^》\n]+)》/g, "$1($2)");
+  }
+  if (format === "markdown"){
+    return body.replace(/《《(.+?)》》/g, "**$1**")
+               .replace(/\|([^《\n]+)《([^》\n]+)》/g, "<ruby>$1<rt>$2</rt></ruby>");
+  }
+  return body;
+}
+function buildExport(){
+  const w = work(), format = $("exportFormat").value, scope = $("exportScope").value;
+  const eps = scope === "work" ? w.episodes : [episode()].filter(Boolean);
+  if (!eps.length) return null;
+  const parts = eps.map(ep => {
+    const body = convertNotation(ep.body || "", format);
+    if (format === "markdown") return `## ${ep.title}\n\n${body}`;
+    if (scope === "work") return `${ep.title}\n\n${body}`;
+    return body;
+  });
+  const head = format === "markdown" && scope === "work" ? `# ${w.title}\n\n` : "";
+  return { title: scope === "work" ? w.title : (eps[0].title || w.title), text: head + parts.join("\n\n") + "\n" };
+}
+$("exportBtn").onclick = () => {
+  $("exportScope").value = currentEpId ? "episode" : "work";
+  $("exportStatus").textContent = "";
+  $("exportSheet").classList.add("active");
+};
+$("exportCloseBtn").onclick = () => $("exportSheet").classList.remove("active");
+$("exportShareBtn").onclick = () => {
+  const out = buildExport(); if (!out) return;
+  if (window.NovellmNative) NovellmNative.shareText(out.title, out.text);
+  else navigator.clipboard && navigator.clipboard.writeText(out.text);
+};
+$("exportSaveBtn").onclick = () => {
+  const out = buildExport(); if (!out) return;
+  const ext = $("exportFormat").value === "markdown" ? "md" : "txt";
+  if (window.NovellmNative) NovellmNative.saveFile(`${out.title}.${ext}`, out.text);
+};
+window.__novellmSaved = (ok) => {
+  $("exportStatus").textContent = ok ? "保存しました" : "保存に失敗しました";
+  $("exportStatus").className = "status " + (ok ? "ok" : "err");
+};
+
+/* ---- ネイティブHTTPブリッジ ---- */
+const httpWaiters = {};
+window.__httpCb = (id, status, body) => {
+  const w = httpWaiters[id]; if (!w) return;
+  delete httpWaiters[id]; w({status, body});
+};
+function nativeHttp(method, url, headers, body){
+  return new Promise((resolve) => {
+    if (window.NovellmNative){
+      const id = uid(); httpWaiters[id] = resolve;
+      NovellmNative.http(id, method, url, JSON.stringify(headers || {}), body || "");
+    } else {
+      // ブラウザでの開発確認用フォールバック（CORSで失敗する場合がある）
+      fetch(url, {method, headers, body: body || undefined})
+        .then(async r => resolve({status:r.status, body: await r.text()}))
+        .catch(e => resolve({status:0, body:String(e)}));
+    }
+  });
+}
+function normalizeBase(baseUrl){
+  let b = (baseUrl || "").trim().replace(/\/+$/, "");
+  b = b.replace(/\/(chat\/completions|responses|messages)$/, "");
+  if (/api\.mistral\.ai/.test(b)) b = "https://api.mistral.ai/v1";
+  return b;
+}
+function authHeaders(s){
+  if (s.protocol === "anthropic_messages"){
+    return {"content-type":"application/json","x-api-key":s.apiKey,"anthropic-version":"2023-06-01"};
+  }
+  return {"content-type":"application/json","authorization":"Bearer " + s.apiKey};
+}
+function providerError(status, body){
+  let detail = body;
+  try{ const j = JSON.parse(body); detail = (j.error && (j.error.message || j.error)) || j.message || body; }catch(e){}
+  let hint = "";
+  if (status === 401 || status === 403) hint = "APIキーかAPI利用許可を確認してください。";
+  else if (status === 402) hint = "プラン・残高の問題です。無料モードではAPI枠がない場合があります。";
+  else if (status === 404) hint = "モデル名かbase URLが合っていません。";
+  else if (status === 429) hint = "レート制限です。少し待ってから再試行してください。";
+  else if (status === 0) hint = "ネットワークに接続できませんでした。";
+  return `HTTP ${status}: ${String(detail).slice(0,300)}${hint ? "\n" + hint : ""}`;
+}
+
+
+/* ---- OpenCode無料モデル（端末内OpenCode本体経由） ---- */
+const ocWaiters = {};
+window.__ocCb = (id, ok, message) => {
+  const w = ocWaiters[id]; if (!w) return;
+  delete ocWaiters[id];
+  if (ok) w.resolve(message); else w.reject(new Error(message));
+};
+window.__ocProgress = (percent, message) => {
+  $("ocProgressWrap").style.display = "block";
+  $("ocProgressBar").style.width = percent + "%";
+  $("ocProgressText").textContent = percent + "% " + message;
+};
+function ocCall(method){
+  return new Promise((resolve, reject) => {
+    if (!window.NovellmNative || !NovellmNative[method]){
+      reject(new Error("OpenCode搭載はアプリ版でのみ使えます。"));
+      return;
+    }
+    const id = uid(); ocWaiters[id] = {resolve, reject};
+    NovellmNative[method](id);
+  });
+}
+async function ocStatus(){
+  return JSON.parse(await ocCall("ocStatus"));
+}
+async function ensureOpenCode(){
+  const st = await ocStatus();
+  if (!st.installed){
+    throw new Error("OpenCodeが未セットアップです。AI設定で「OpenCode無料モデル」を選び、セットアップしてください。");
+  }
+  if (!st.running) await ocCall("ocStart");
+}
+async function listOpenCodeFreeModels(){
+  await ensureOpenCode();
+  const r = await nativeHttp("GET", "http://127.0.0.1:4097/config/providers",
+    {"content-type":"application/json"}, "");
+  if (r.status < 200 || r.status >= 300) throw new Error(providerError(r.status, r.body));
+  const j = JSON.parse(r.body);
+  const providers = j.providers || j.data || [];
+  const oc = providers.find(p => p.id === "opencode");
+  if (!oc) throw new Error("OpenCodeプロバイダーが見つかりませんでした。");
+  const models = oc.models || {};
+  const free = Object.values(models)
+    .filter(m => m && m.cost && m.cost.input === 0 && m.cost.output === 0)
+    .map(m => m.id).filter(Boolean).sort();
+  if (!free.length) throw new Error("現在使える無料モデルがありません。期間限定のため終了した可能性があります。");
+  store.save("novellm.ocFreeModels", free);
+  return free;
+}
+async function callOpenCode(messages){
+  const model = settings.model;
+  // 課金に滑らないよう、無料モデル一覧にあるものだけ呼ぶ
+  let free;
+  try{ free = await listOpenCodeFreeModels(); }
+  catch(e){ free = store.load("novellm.ocFreeModels", []); if (!free.length) throw e; }
+  if (!free.includes(model)){
+    throw new Error("「" + model + "」は現在の無料モデル一覧にありません。AI設定でモデル一覧を取得して選び直してください。");
+  }
+  const system = messages.filter(m => m.role === "system").map(m => m.content).join("\n\n")
+    + "\n\nツールは使わず、テキストだけで答えてください。ファイル操作やコマンド実行はしないでください。";
+  const transcript = messages.filter(m => m.role !== "system")
+    .map(m => (m.role === "user" ? "ユーザー: " : "AI: ") + m.content).join("\n\n");
+  const headers = {"content-type":"application/json"};
+  const created = await nativeHttp("POST", "http://127.0.0.1:4097/session",
+    headers, JSON.stringify({title:"Novellm"}));
+  if (created.status < 200 || created.status >= 300){
+    throw new Error(providerError(created.status, created.body));
+  }
+  const sessionId = JSON.parse(created.body).id;
+  try{
+    const r = await nativeHttp("POST",
+      "http://127.0.0.1:4097/session/" + encodeURIComponent(sessionId) + "/message",
+      headers, JSON.stringify({
+        model: {providerID:"opencode", modelID:model},
+        system,
+        parts: [{type:"text", text:transcript}],
+      }));
+    if (r.status < 200 || r.status >= 300) throw new Error(providerError(r.status, r.body));
+    const j = JSON.parse(r.body);
+    if (j.info && j.info.error){
+      throw new Error("OpenCodeエラー: " + JSON.stringify(j.info.error).slice(0,300));
+    }
+    const text = (j.parts || []).filter(p => p.type === "text").map(p => p.text).join("");
+    if (!text) throw new Error("応答が空でした。別の無料モデルを試してください。");
+    return text;
+  } finally {
+    nativeHttp("DELETE", "http://127.0.0.1:4097/session/" + encodeURIComponent(sessionId),
+      headers, "");
+  }
+}
+
+/* ---- AI呼び出し ---- */
+async function callAi(messages){
+  const s = settings;
+  if (s.protocol === "opencode_local") return callOpenCode(messages);
+  if (!s.apiKey) throw new Error("AI設定で自分のAPIキー（BYOK）を登録してください。");
+  const base = normalizeBase(s.baseUrl);
+  if (s.protocol === "anthropic_messages"){
+    const system = messages.filter(m => m.role === "system").map(m => m.content).join("\n\n");
+    const rest = messages.filter(m => m.role !== "system");
+    const payload = {model:s.model, max_tokens:4096, messages:rest};
+    if (system) payload.system = system;
+    const r = await nativeHttp("POST", base + "/messages", authHeaders(s), JSON.stringify(payload));
+    if (r.status < 200 || r.status >= 300) throw new Error(providerError(r.status, r.body));
+    const j = JSON.parse(r.body);
+    return (j.content || []).filter(c => c.type === "text").map(c => c.text).join("");
+  }
+  // OpenAI互換 Chat Completions。reasoning系モデルとの競合を避けるため reasoning_effort は送らない
+  const payload = {model:s.model, messages, temperature:0.7};
+  let r = await nativeHttp("POST", base + "/chat/completions", authHeaders(s), JSON.stringify(payload));
+  if ((r.status === 400 || r.status === 422) && /temperature/i.test(r.body)){
+    delete payload.temperature;
+    r = await nativeHttp("POST", base + "/chat/completions", authHeaders(s), JSON.stringify(payload));
+  }
+  if (r.status < 200 || r.status >= 300) throw new Error(providerError(r.status, r.body));
+  const j = JSON.parse(r.body);
+  const text = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+  if (!text) throw new Error("応答が空でした。モデル名を確認してください。");
+  return text;
+}
+async function listModels(s){
+  if (s.protocol === "opencode_local") return listOpenCodeFreeModels();
+  const base = normalizeBase(s.baseUrl);
+  const url = base + "/models" + (s.protocol === "anthropic_messages" ? "?limit=1000" : "");
+  const r = await nativeHttp("GET", url, authHeaders(s), "");
+  if (r.status < 200 || r.status >= 300) throw new Error(providerError(r.status, r.body));
+  const j = JSON.parse(r.body);
+  const ids = (j.data || []).map(m => String(m.id || "").replace(/^models\//, "")).filter(Boolean);
+  return [...new Set(ids)].sort();
+}
+
+/* ---- AIチャット ---- */
+function chatHistory(){ return chats[currentWorkId] || (chats[currentWorkId] = []); }
+function renderChat(){
+  const log = $("chatLog");
+  const history = chatHistory();
+  if (!history.length){
+    log.innerHTML = '<div class="msg ai"><div class="who">Novellm</div>現在の話の本文と設定メモを踏まえて相談できます。上のボタンから校正・矛盾チェック・会話シミュレーションもどうぞ。</div>';
+    return;
+  }
+  log.innerHTML = history.map(m =>
+    `<div class="msg ${m.role === "user" ? "user" : "ai"}"><div class="who">${m.role === "user" ? "あなた" : "AI"}</div>${esc(m.content)}</div>`).join("");
+  window.scrollTo(0, document.body.scrollHeight);
+}
+const PRESET_PROMPTS = {
+  proof: "現在の話の本文を校正してください。誤字脱字・文法・読みにくい箇所を、該当箇所と修正案の形で挙げてください。本文の書き換え全文は出さないでください。",
+  consistency: "設定メモと現在の話の本文を照らし合わせて、設定の矛盾・人物の言動の不一致・時系列の破綻を挙げてください。問題がなければ、その旨を述べてください。",
+  dialogue: "設定メモの人物同士の会話シミュレーションを書いてください。本編とは別の素材として、人物の口調と関係性が分かる短い会話にしてください。",
+  continue: "現在の話の続きとして考えられる展開を3案、短く出してください。",
+};
+document.querySelectorAll("[data-preset]").forEach(btn => btn.onclick = () => {
+  $("chatInput").value = PRESET_PROMPTS[btn.dataset.preset];
+  sendChat();
+});
+$("chatResetBtn").onclick = () => {
+  if (!confirm("この作品の会話履歴を消しますか。")) return;
+  chats[currentWorkId] = []; saveChats(); renderChat();
+};
+$("chatSendBtn").onclick = sendChat;
+async function sendChat(){
+  const text = $("chatInput").value.trim();
+  if (!text) return;
+  const w = work(), ep = episode();
+  const history = chatHistory();
+  history.push({role:"user", content:text});
+  saveChats(); renderChat();
+  $("chatInput").value = "";
+  $("chatSendBtn").disabled = true;
+  $("chatStatus").textContent = "考えています…";
+  $("chatStatus").className = "status";
+  const system = [
+    "あなたは小説執筆の相談相手です。日本語で答えてください。",
+    w && w.memo ? "［設定メモ］\n" + w.memo : "",
+    ep && ep.body ? `［現在の話「${ep.title}」の本文］\n` + ep.body.slice(-12000) : "",
+  ].filter(Boolean).join("\n\n");
+  const messages = [{role:"system", content:system}, ...history.slice(-16)];
+  try{
+    const reply = await callAi(messages);
+    history.push({role:"assistant", content:reply});
+    if (history.length > 100) chats[currentWorkId] = history.slice(-100);
+    saveChats(); renderChat();
+    $("chatStatus").textContent = "";
+  }catch(e){
+    $("chatStatus").textContent = "✗ " + e.message;
+    $("chatStatus").className = "status err";
+  }finally{
+    $("chatSendBtn").disabled = false;
+  }
+}
+
+/* ---- AI設定 ---- */
+function fillSettings(){
+  const sel = $("presetSelect");
+  sel.innerHTML = PRESETS.map(p => `<option value="${p.id}">${esc(p.label)}</option>`).join("");
+  sel.value = settings.presetId || "custom";
+  $("baseUrl").value = settings.baseUrl || "";
+  $("apiKey").value = settings.apiKey || "";
+  $("model").value = settings.model || "";
+  updatePresetDesc();
+  $("settingsStatus").textContent = "";
+  $("modelList").style.display = "none";
+}
+function currentPreset(){ return PRESETS.find(p => p.id === $("presetSelect").value) || PRESETS[PRESETS.length-1]; }
+function updatePresetDesc(){
+  const p = currentPreset();
+  $("presetDesc").textContent = p.description || "";
+  const isOc = p.protocol === "opencode_local";
+  $("ocPanel").style.display = isOc ? "block" : "none";
+  $("byokFields").style.display = isOc ? "none" : "block";
+  if (isOc) refreshOcState();
+}
+async function refreshOcState(){
+  try{
+    const st = await ocStatus();
+    $("ocState").textContent = st.installed
+      ? (st.running ? "セットアップ済み・起動中" : "セットアップ済み")
+      : "未セットアップ（約80MBのダウンロード）";
+    $("ocSetupBtn").textContent = st.installed ? "セットアップし直す" : "セットアップする";
+  }catch(e){
+    $("ocState").textContent = e.message;
+  }
+}
+$("ocSetupBtn").onclick = async () => {
+  $("ocSetupBtn").disabled = true;
+  $("settingsStatus").textContent = "";
+  try{
+    await ocCall("ocSetup");
+    $("settingsStatus").textContent = "✓ セットアップ完了。「モデル一覧を取得」で無料モデルを選んでください。";
+    $("settingsStatus").className = "status ok";
+  }catch(e){
+    $("settingsStatus").textContent = "✗ セットアップ失敗: " + e.message;
+    $("settingsStatus").className = "status err";
+  }finally{
+    $("ocSetupBtn").disabled = false;
+    refreshOcState();
+  }
+};
+$("presetSelect").onchange = () => {
+  const p = currentPreset();
+  if (p.id !== "custom"){
+    $("baseUrl").value = p.baseUrl;
+    if (p.models.length && p.protocol !== "opencode_local") $("model").value = p.models[0];
+    if (p.protocol === "opencode_local"){
+      const free = store.load("novellm.ocFreeModels", []);
+      if (!free.includes($("model").value)) $("model").value = free[0] || p.models[0] || "";
+    }
+  }
+  updatePresetDesc();
+};
+function readSettingsForm(){
+  return {
+    presetId: $("presetSelect").value,
+    baseUrl: $("baseUrl").value.trim(),
+    apiKey: $("apiKey").value.trim(),
+    model: $("model").value.trim(),
+    protocol: currentPreset().protocol,
+  };
+}
+$("saveSettingsBtn").onclick = () => {
+  settings = readSettingsForm();
+  store.save("novellm.settings", settings);
+  $("settingsStatus").textContent = "✓ 保存しました。キーはこの端末の中だけにあります。";
+  $("settingsStatus").className = "status ok";
+};
+$("testBtn").onclick = async () => {
+  const s = readSettingsForm();
+  $("settingsStatus").textContent = "接続テスト中…（モデル一覧の取得で確認します。生成はしません）";
+  $("settingsStatus").className = "status";
+  try{
+    const ids = await listModels(s);
+    const has = ids.includes(s.model);
+    $("settingsStatus").textContent = `✓ 接続できました。モデル${ids.length}件` + (s.model ? (has ? `、「${s.model}」も一覧にあります。` : `。ただし「${s.model}」は一覧にありません。`) : "。");
+    $("settingsStatus").className = "status ok";
+  }catch(e){
+    $("settingsStatus").textContent = "✗ " + e.message;
+    $("settingsStatus").className = "status err";
+  }
+};
+$("listModelsBtn").onclick = async () => {
+  const s = readSettingsForm();
+  $("settingsStatus").textContent = "モデル一覧を取得中…";
+  $("settingsStatus").className = "status";
+  try{
+    const ids = await listModels(s);
+    const list = $("modelList");
+    list.innerHTML = ids.map(id =>
+      `<div data-model="${esc(id)}" class="${id === s.model ? "sel" : ""}">${esc(id)}</div>`).join("");
+    list.style.display = "block";
+    list.querySelectorAll("[data-model]").forEach(el => el.onclick = () => {
+      $("model").value = el.dataset.model;
+      list.querySelectorAll("div").forEach(d => d.classList.remove("sel"));
+      el.classList.add("sel");
+    });
+    $("settingsStatus").textContent = `✓ ${ids.length}件取得しました。タップで選べます。`;
+    $("settingsStatus").className = "status ok";
+  }catch(e){
+    $("settingsStatus").textContent = "✗ " + e.message;
+    $("settingsStatus").className = "status err";
+  }
+};
+
+renderWorks();
+</script>
+</body>
+</html>

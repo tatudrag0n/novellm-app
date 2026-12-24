@@ -4,3 +4,10 @@ signing/*.keystore
 signing/keystore-password.txt
 *.apk
 *.idsig
+desktop/node_modules/
+desktop/dist/
+desktop/*.zip
+ios/build/
+ios/Payload/
+ios/*.ipa
+ios/Novellm.xcodeproj/

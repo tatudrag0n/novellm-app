@@ -1,0 +1,1 @@
+{"description":"AIがエディタの中で動く小説執筆エディタ（デスクトップ版）","devDependencies":{"@electron/packager":"^18.3.6","electron":"^33.2.0"},"license":"MIT","main":"main.js","name":"novellm","version":"0.2.0"}

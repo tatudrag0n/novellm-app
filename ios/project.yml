@@ -1,0 +1,17 @@
+name: Novellm
+options:
+  bundleIdPrefix: com.mct
+targets:
+  Novellm:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: Novellm
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mct.novellm
+        MARKETING_VERSION: 0.2.0
+        CURRENT_PROJECT_VERSION: 1
+        INFOPLIST_FILE: Novellm/Info.plist
+        CODE_SIGNING_ALLOWED: NO
