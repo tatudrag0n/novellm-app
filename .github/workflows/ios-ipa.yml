@@ -4,8 +4,6 @@
 name: iOS IPA (unsigned)
 on:
   workflow_dispatch:
-  push:
-    tags: ["v*"]
 jobs:
   build:
     runs-on: macos-latest
@@ -31,8 +29,8 @@ jobs:
         run: |
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/Novellm.app Payload/
-          zip -qr novellm-v0.2.0-ios-unsigned.ipa Payload
+          zip -qr novellm-ios-unsigned.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
           name: novellm-ios-unsigned-ipa
-          path: ios/novellm-v0.2.0-ios-unsigned.ipa
+          path: ios/novellm-ios-unsigned.ipa
