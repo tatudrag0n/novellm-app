@@ -32,6 +32,13 @@ Web版: https://novellm.mct-official.com
 GitHub ReleasesのAPKをダウンロードしてインストールしてください（サイドロード）。
 Playストアでは配布していません。
 
+ReleasesのAPK（`novellm-vX.Y.Z-android-ci-signed.apk`）はGitHub Actionsが
+実行ごとに生成した一時鍵で署名したものです。作者の署名鍵はリポジトリに
+含めていないため、作者署名APKとは署名が異なります。作者署名版が入っている
+端末へ上書きインストールはできず、入れ替える場合は一度アンインストールが
+必要です（端末内の原稿・設定は消えます。先に書き出してください）。
+同じCI製APK同士でも、Releaseごとに鍵が変わるため上書き更新はできません。
+
 ### Windows / Linux
 
 GitHub Releasesの `novellm-vX.Y.Z-windows-x64.zip` /
