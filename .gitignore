@@ -1,0 +1,6 @@
+build/
+dist/
+signing/*.keystore
+signing/keystore-password.txt
+*.apk
+*.idsig
