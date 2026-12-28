@@ -22,25 +22,27 @@ const HEALTH_POLL_MAX_ATTEMPTS: usize = 60;
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-/// Environment variables removed before spawning OpenCode so credentials are not inherited.
-const STRIPPED_AUTH_ENV_VARS: &[&str] = &[
-    "OPENCODE_API_KEY",
-    "OPENAI_API_KEY",
-    "ANTHROPIC_API_KEY",
-    "GEMINI_API_KEY",
-    "GOOGLE_API_KEY",
-    "OPENROUTER_API_KEY",
-    "AZURE_OPENAI_API_KEY",
-    "MISTRAL_API_KEY",
-    "GROQ_API_KEY",
-    "DEEPSEEK_API_KEY",
-    "COHERE_API_KEY",
-    "XAI_API_KEY",
-    "AWS_SECRET_ACCESS_KEY",
-    "AWS_SESSION_TOKEN",
-    "GITHUB_TOKEN",
-    "GH_TOKEN",
-];
+/// 認証系の環境変数か。接尾辞ベースで未知のキーも塞ぐ。
+fn is_credential_env(name: &str) -> bool {
+    const EXACT: &[&str] = &[
+        "OPENCODE_API_KEY",
+        "OPENCODE_AUTH_CONTENT",
+        "AWS_ACCESS_KEY_ID",
+        "GOOGLE_APPLICATION_CREDENTIALS",
+        "AWS_BEARER_TOKEN_BEDROCK",
+        "AICORE_SERVICE_KEY",
+    ];
+    const SUFFIXES: &[&str] = &[
+        "_API_KEY",
+        "_APIKEY",
+        "_TOKEN",
+        "_SECRET",
+        "_ACCESS_KEY",
+        "_PASSWORD",
+    ];
+    let name = name.to_ascii_uppercase();
+    EXACT.contains(&name.as_str()) || SUFFIXES.iter().any(|s| name.ends_with(s))
+}
 
 #[derive(Clone, Serialize)]
 struct ProgressPayload {
@@ -497,9 +499,12 @@ pub async fn oc_start(
             .env("XDG_CONFIG_HOME", &paths.config_dir)
             .env("XDG_DATA_HOME", &paths.data_dir);
 
-        for var in STRIPPED_AUTH_ENV_VARS {
-            cmd.env_remove(var);
+        for (name, _) in std::env::vars_os() {
+            if name.to_str().is_some_and(is_credential_env) {
+                cmd.env_remove(&name);
+            }
         }
+        cmd.env_remove("OPENCODE_API_KEY");
 
         #[cfg(target_os = "windows")]
         {
@@ -563,4 +568,36 @@ pub async fn oc_start(
 #[tauri::command]
 pub fn oc_stop(app: AppHandle) {
     stop_process(&app);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_credential_env;
+
+    #[test]
+    fn credential_env_vars_are_stripped() {
+        for name in [
+            "OPENCODE_API_KEY",
+            "OPENAI_API_KEY",
+            "SOME_NEW_PROVIDER_API_KEY",
+            "GITHUB_TOKEN",
+            "GH_TOKEN",
+            "AWS_SESSION_TOKEN",
+            "AWS_SECRET_ACCESS_KEY",
+            "MY_APP_SECRET",
+            "DB_PASSWORD",
+            "OPENCODE_AUTH_CONTENT",
+            "GOOGLE_APPLICATION_CREDENTIALS",
+            "lowercase_api_key",
+        ] {
+            assert!(is_credential_env(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn normal_env_vars_are_kept() {
+        for name in ["PATH", "HOME", "LANG", "XDG_CONFIG_HOME", "TOKENIZERS_PARALLELISM"] {
+            assert!(!is_credential_env(name), "{name}");
+        }
+    }
 }

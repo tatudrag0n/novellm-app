@@ -1,9 +1,13 @@
 mod http_proxy;
 mod opencode;
+#[cfg(windows)]
+mod webview2;
 
 use http_proxy::HttpState;
 use opencode::OpencodeState;
-use tauri::{Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder};
+use tauri::{
+    webview::NewWindowResponse, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder,
+};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_opener::OpenerExt;
 
@@ -85,6 +89,11 @@ async fn save_file(app: tauri::AppHandle, file_name: String, text: String) -> bo
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(windows)]
+    if !webview2::ensure() {
+        return;
+    }
+
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())
@@ -115,6 +124,13 @@ pub fn run() {
             .title("Novellm")
             .inner_size(1100.0, 800.0)
             .initialization_script(include_str!("bridge.js"))
+            .disable_drag_drop_handler()
+            .on_new_window(|url, _| {
+                if url.scheme() == "http" || url.scheme() == "https" {
+                    let _ = tauri_plugin_opener::open_url(url.as_str(), None::<&str>);
+                }
+                NewWindowResponse::Deny
+            })
             .on_navigation(move |url| {
                 if is_internal_url(url) {
                     return true;

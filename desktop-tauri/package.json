@@ -1,6 +1,6 @@
 {
   "name": "novellm-desktop-tauri",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "description": "Novellm Desktop Shell powered by Tauri v2 (no frontend bundler)",
   "scripts": {
