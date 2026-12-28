@@ -125,15 +125,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cat > notes.md <<'EOF'
-          Tauri版デスクトップシェル v0.3.0 です。Electron版の置き換えとして、UIは単一HTMLのまま、WindowsはWebView2、LinuxはWebKitGTKで動きます。
+          cat > notes.md <<EOF
+          Novellm ${GITHUB_REF_NAME} です。Web版エディタを移植した新UIが既定で、旧UIへはヘッダーから戻れます。旧UIの作品は初回起動時に自動移行されます（旧データ保持）。移行後に旧UIで編集した分は再移行されません。
 
-          - Windowsポータブルexeは約5.3MBです。Electron版exeの189MBと比べると大幅に小さくなっています。
-          - Windowsインストーラ（setup）は、WebView2が入っていない環境でもインストール時に取得する形になっています。
-          - 作品の新規作成がWindowsで動かなかった問題を直しました。名前入力と削除確認をアプリ内モーダルに置き換えています。
-          - Electron版で保存した原稿や設定は、Tauri版へ自動では移行されません。必要な原稿はElectron版から書き出して移してください。
+          - Windowsインストーラ（setup）はWebView2が無い環境でもインストール時に取得します。
+          - Electron版で保存した原稿や設定はTauri版へ自動移行されません。
 
-          Windows実機での動作確認はまだ十分ではありません。不具合があればIssueで教えてください。
+          Windows/Android実機での動作確認はまだ十分ではありません。不具合があればIssueで教えてください。
           EOF
           gh release create "$GITHUB_REF_NAME" release-assets/* \
             --repo "$GITHUB_REPOSITORY" \
