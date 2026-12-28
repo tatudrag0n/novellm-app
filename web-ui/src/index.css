@@ -1,0 +1,12 @@
+@import "../../../novellm-web/src/app/globals.css";
+@source "../../../novellm-web/src/components";
+@source "../../../novellm-web/src/lib";
+
+html, body, #root {
+  height: 100%;
+}
+body {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}

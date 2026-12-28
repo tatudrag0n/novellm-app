@@ -110,7 +110,7 @@ pub fn run() {
             WebviewWindowBuilder::new(
                 app,
                 "main",
-                WebviewUrl::App("index.html".into()),
+                WebviewUrl::App("editor/index.html".into()),
             )
             .title("Novellm")
             .inner_size(1100.0, 800.0)

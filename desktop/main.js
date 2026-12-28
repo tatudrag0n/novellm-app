@@ -141,7 +141,7 @@ app.whenReady().then(() => {
     shell.openExternal(url);
     return { action: "deny" };
   });
-  win.loadFile(path.join(__dirname, "www", "index.html"));
+  win.loadFile(path.join(__dirname, "www", "editor", "index.html"));
 });
 
 app.on("window-all-closed", () => {

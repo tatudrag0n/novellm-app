@@ -46,8 +46,9 @@ struct WebView: UIViewRepresentable {
             WKUserScript(source: shim, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let webView = WKWebView(frame: .zero, configuration: config)
         context.coordinator.webView = webView
-        if let url = Bundle.main.url(forResource: "index", withExtension: "html") {
-            webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+        if let url = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "editor") {
+            // 旧UI（../index.html）への往復のため、読み取り許可はバンドル直下まで広げる
+            webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent().deletingLastPathComponent())
         }
         return webView
     }

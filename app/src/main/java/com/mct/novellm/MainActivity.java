@@ -3,7 +3,9 @@ package com.mct.novellm;
 import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.view.WindowInsets;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -49,8 +51,36 @@ public class MainActivity extends Activity {
         webView.setWebViewClient(new WebViewClient());
         openCode = new OpenCodeManager(this);
         webView.addJavascriptInterface(new Bridge(), "NovellmNative");
+        // targetSdk 36 forces edge-to-edge; pad the WebView by the
+        // status bar / display cutout / navigation bar insets so the
+        // UI does not slide under the punch-hole camera.
+        webView.setOnApplyWindowInsetsListener((v, insets) -> {
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets bars = insets.getInsets(
+                        WindowInsets.Type.statusBars()
+                                | WindowInsets.Type.navigationBars()
+                                | WindowInsets.Type.displayCutout());
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            } else {
+                int left = insets.getSystemWindowInsetLeft();
+                int top = insets.getSystemWindowInsetTop();
+                int right = insets.getSystemWindowInsetRight();
+                int bottom = insets.getSystemWindowInsetBottom();
+                if (Build.VERSION.SDK_INT >= 28
+                        && insets.getDisplayCutout() != null) {
+                    android.view.DisplayCutout cutout = insets.getDisplayCutout();
+                    left = Math.max(left, cutout.getSafeInsetLeft());
+                    top = Math.max(top, cutout.getSafeInsetTop());
+                    right = Math.max(right, cutout.getSafeInsetRight());
+                    bottom = Math.max(bottom, cutout.getSafeInsetBottom());
+                }
+                v.setPadding(left, top, right, bottom);
+            }
+            return insets;
+        });
         setContentView(webView);
-        webView.loadUrl("file:///android_asset/www/index.html");
+        webView.requestApplyInsets();
+        webView.loadUrl("file:///android_asset/www/editor/index.html");
     }
 
     @Override

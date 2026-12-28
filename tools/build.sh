@@ -3,7 +3,7 @@
 # 使い方: tools/build.sh [versionName]
 set -euo pipefail
 cd "$(dirname "$0")/.."
-VERSION="${1:-0.1.0}"
+VERSION="${1:-0.4.0}"
 export JAVA_HOME="${JAVA_HOME:-$HOME/workspace/android-build/jdk-21.0.13.1+2}"
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/workspace/android-build/android-sdk}"
 BT="$ANDROID_HOME/build-tools/36.0.0"
