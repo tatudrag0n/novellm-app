@@ -69,6 +69,14 @@ label{display:block;font-size:12px;color:var(--sub);margin:14px 0 4px}
 .empty{color:var(--sub);text-align:center;padding:40px 0;line-height:2}
 hr.sep{border:none;border-top:1px solid var(--line);margin:22px 0;position:relative}
 .danger{color:var(--shu);border-color:var(--shu)}
+.modal-backdrop{position:fixed;inset:0;background:rgba(34,37,42,.45);z-index:30;
+  display:none;align-items:center;justify-content:center;padding:18px}
+.modal-backdrop.active{display:flex}
+.modal{background:#fff;border:1px solid var(--ink);width:100%;max-width:420px;
+  padding:18px;animation:enter var(--motion)}
+.modal h3{margin:0 0 10px;font-size:16px}
+.modal p{margin:0 0 12px;line-height:1.8;white-space:pre-wrap;word-break:break-word}
+.modal .row{margin-top:14px;justify-content:flex-end}
 </style>
 </head>
 <body>
@@ -187,6 +195,19 @@ hr.sep{border:none;border-top:1px solid var(--line);margin:22px 0;position:relat
   </section>
 </main>
 
+<!-- 入力・確認モーダル（prompt/confirmはElectronとWebViewで使えない環境があるため自前で持つ） -->
+<div class="modal-backdrop" id="modalBackdrop">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <h3 id="modalTitle"></h3>
+    <p id="modalMessage" style="display:none"></p>
+    <input id="modalInput" autocomplete="off">
+    <div class="row">
+      <button id="modalCancelBtn" class="ghost">キャンセル</button>
+      <button id="modalOkBtn" class="primary">OK</button>
+    </div>
+  </div>
+</div>
+
 <!-- 書き出しシート -->
 <section class="sheet" id="exportSheet">
   <h3>書き出し</h3>
@@ -216,6 +237,50 @@ hr.sep{border:none;border-top:1px solid var(--line);margin:22px 0;position:relat
    AI呼び出しはネイティブブリッジ経由で端末からプロバイダーへ直接送る。 */
 const $ = (id) => document.getElementById(id);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+/* ---- 入力・確認モーダル ----
+   window.prompt はElectronで使えず、confirmもWebView側の実装に依存する。
+   作品作成が無反応になる原因だったため、全環境共通の自前モーダルに置き換える。 */
+let modalResolve = null;
+function closeModal(value){
+  $("modalBackdrop").classList.remove("active");
+  const resolve = modalResolve; modalResolve = null;
+  if (resolve) resolve(value);
+}
+function openModal({title, message, initial, showInput, okLabel}){
+  return new Promise(resolve => {
+    if (modalResolve) closeModal(showInput ? null : false);
+    modalResolve = resolve;
+    $("modalTitle").textContent = title;
+    $("modalMessage").textContent = message || "";
+    $("modalMessage").style.display = message ? "" : "none";
+    $("modalInput").style.display = showInput ? "" : "none";
+    $("modalInput").value = initial || "";
+    $("modalOkBtn").textContent = okLabel || "OK";
+    $("modalBackdrop").classList.add("active");
+    if (showInput){ $("modalInput").focus(); $("modalInput").select(); }
+    else $("modalOkBtn").focus();
+  });
+}
+const askText = (title, initial, okLabel) =>
+  openModal({title, initial, showInput:true, okLabel:okLabel || "作成"});
+const askConfirm = (message, okLabel) =>
+  openModal({title:"確認", message, showInput:false, okLabel:okLabel || "OK"});
+$("modalOkBtn").onclick = () => {
+  const showInput = $("modalInput").style.display !== "none";
+  closeModal(showInput ? $("modalInput").value : true);
+};
+$("modalCancelBtn").onclick = () => {
+  const showInput = $("modalInput").style.display !== "none";
+  closeModal(showInput ? null : false);
+};
+$("modalBackdrop").addEventListener("click", (e) => {
+  if (e.target === $("modalBackdrop")) $("modalCancelBtn").onclick();
+});
+$("modalInput").addEventListener("keydown", (e) => {
+  if (e.key === "Enter"){ e.preventDefault(); $("modalOkBtn").onclick(); }
+  if (e.key === "Escape"){ e.preventDefault(); $("modalCancelBtn").onclick(); }
+});
 
 const PRESETS = [
   {id:"opencode-free",label:"OpenCode無料モデル（キー不要）",baseUrl:"http://127.0.0.1:4097",protocol:"opencode_local",models:["big-pickle"],description:"端末内でOpenCode本体を動かして無料モデルを使う。キー・アカウント不要。無料モデルは期間限定で、一部は送信データがモデル改善に使われる場合がある"},
@@ -258,6 +323,7 @@ function show(name, push=true){
   window.scrollTo(0,0);
 }
 window.__novellmBack = function(){
+  if ($("modalBackdrop").classList.contains("active")){ $("modalCancelBtn").onclick(); return true; }
   if ($("exportSheet").classList.contains("active")){ $("exportSheet").classList.remove("active"); return true; }
   if (screenStack.length <= 1) return false;
   screenStack.pop();
@@ -287,8 +353,8 @@ function renderWorks(){
     currentWorkId = el.dataset.work; renderEpisodes(); show("episodes");
   });
 }
-$("newWorkBtn").onclick = () => {
-  const title = prompt("作品名", "無題の作品");
+$("newWorkBtn").onclick = async () => {
+  const title = await askText("作品名", "無題の作品");
   if (title === null) return;
   const w = {id:uid(), title:title.trim()||"無題の作品", memo:"", episodes:[], updatedAt:Date.now()};
   works.unshift(w); saveWorks(); currentWorkId = w.id;
@@ -314,14 +380,14 @@ $("newEpBtn").onclick = () => {
   const ep = {id:uid(), title:`第${w.episodes.length+1}話`, body:"", updatedAt:Date.now()};
   w.episodes.push(ep); saveWorks(); renderEpisodes(); openEpisode(ep.id);
 };
-$("renameWorkBtn").onclick = () => {
-  const w = work(); const title = prompt("作品名", w.title);
+$("renameWorkBtn").onclick = async () => {
+  const w = work(); const title = await askText("作品名", w.title, "変更する");
   if (title === null || !title.trim()) return;
   w.title = title.trim(); saveWorks(); renderWorks(); renderEpisodes();
 };
-$("deleteWorkBtn").onclick = () => {
+$("deleteWorkBtn").onclick = async () => {
   const w = work();
-  if (!confirm(`「${w.title}」を削除しますか。原稿は端末から消えます。`)) return;
+  if (!await askConfirm(`「${w.title}」を削除しますか。原稿は端末から消えます。`, "削除する")) return;
   works = works.filter(x => x.id !== w.id); delete chats[w.id];
   saveWorks(); saveChats(); renderWorks(); screenStack = ["works"]; show("works", false);
 };
@@ -350,9 +416,9 @@ function queueSave(){
 }
 $("editor").addEventListener("input", () => { updateCount(); queueSave(); });
 $("epTitle").addEventListener("input", queueSave);
-$("deleteEpBtn").onclick = () => {
+$("deleteEpBtn").onclick = async () => {
   const w = work(), ep = episode();
-  if (!confirm(`「${ep.title}」を削除しますか。`)) return;
+  if (!await askConfirm(`「${ep.title}」を削除しますか。`, "削除する")) return;
   w.episodes = w.episodes.filter(e => e.id !== ep.id); saveWorks();
   renderEpisodes(); window.__novellmBack();
 };
@@ -603,8 +669,8 @@ document.querySelectorAll("[data-preset]").forEach(btn => btn.onclick = () => {
   $("chatInput").value = PRESET_PROMPTS[btn.dataset.preset];
   sendChat();
 });
-$("chatResetBtn").onclick = () => {
-  if (!confirm("この作品の会話履歴を消しますか。")) return;
+$("chatResetBtn").onclick = async () => {
+  if (!await askConfirm("この作品の会話履歴を消しますか。", "消す")) return;
   chats[currentWorkId] = []; saveChats(); renderChat();
 };
 $("chatSendBtn").onclick = sendChat;

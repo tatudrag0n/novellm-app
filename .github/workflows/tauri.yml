@@ -1,0 +1,101 @@
+name: Build Tauri Desktop
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact_suffix: windows-x64
+          - os: ubuntu-22.04
+            artifact_suffix: linux-x64
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "desktop-tauri/src-tauri -> target"
+
+      - name: Install Linux system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libgtk-3-dev \
+            patchelf
+
+      - name: Generate Tauri icons from novellm-logo.png
+        working-directory: desktop-tauri
+        run: npx --yes @tauri-apps/cli@^2 icon icon-source.png
+
+      - name: Build Windows NSIS installer and portable binary
+        if: runner.os == 'Windows'
+        working-directory: desktop-tauri
+        shell: pwsh
+        run: |
+          npx --yes @tauri-apps/cli@^2 build --bundles nsis
+          New-Item -ItemType Directory -Force -Path dist-artifacts | Out-Null
+          Copy-Item "src-tauri/target/release/novellm-desktop.exe" "dist-artifacts/Novellm-portable-windows-x64.exe" -Force
+
+      - name: Build Linux AppImage
+        if: runner.os == 'Linux'
+        working-directory: desktop-tauri
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: npx --yes @tauri-apps/cli@^2 build --bundles appimage
+
+      - name: Upload Windows NSIS installer
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Novellm-windows-nsis
+          path: desktop-tauri/src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+
+      - name: Upload Windows portable executable
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Novellm-windows-portable
+          path: desktop-tauri/dist-artifacts/Novellm-portable-windows-x64.exe
+          if-no-files-found: error
+
+      - name: Upload Linux AppImage
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Novellm-linux-appimage
+          path: desktop-tauri/src-tauri/target/release/bundle/appimage/*.AppImage
+          if-no-files-found: error

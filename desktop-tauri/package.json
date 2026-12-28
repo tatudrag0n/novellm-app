@@ -1,0 +1,16 @@
+{
+  "name": "novellm-desktop-tauri",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Novellm Desktop Shell powered by Tauri v2 (no frontend bundler)",
+  "scripts": {
+    "icon": "npx --yes @tauri-apps/cli@^2 icon icon-source.png",
+    "dev": "npx --yes @tauri-apps/cli@^2 dev",
+    "build": "npx --yes @tauri-apps/cli@^2 build",
+    "build:nsis": "npx --yes @tauri-apps/cli@^2 build --bundles nsis",
+    "build:appimage": "npx --yes @tauri-apps/cli@^2 build --bundles appimage"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0"
+  }
+}
